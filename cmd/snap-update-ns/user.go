@@ -100,15 +100,20 @@ func (upCtx *UserProfileUpdateContext) Lock() (unlock func(), err error) {
 
 // Assumptions returns information about file system mutability rules.
 func (upCtx *UserProfileUpdateContext) Assumptions() *Assumptions {
-	// TODO: configure the secure helper and inform it about directories that
-	// can be created without trespassing.
 	as := &Assumptions{}
+	if upCtx == nil {
+		return as
+	}
 	if upCtx.homeError == nil {
 		as.AddUnrestrictedPaths(upCtx.home)
 	}
-	// TODO: Handle /home/*/snap/* when we do per-user mount namespaces and
-	// allow defining layout items that refer to SNAP_USER_DATA and
-	// SNAP_USER_COMMON.
+
+	// Allow writing to /run/user/UID and /var/lib/snapd/hostfs/run/user/UID.
+	// This is required for document portal mounts and other user-specific runtime resources.
+	runDir := fmt.Sprintf("/run/user/%d", upCtx.uid)
+	as.AddUnrestrictedPaths(runDir)
+	as.AddUnrestrictedPaths("/var/lib/snapd/hostfs" + runDir)
+
 	return as
 }
 

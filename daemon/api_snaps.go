@@ -37,6 +37,7 @@ import (
 	"github.com/snapcore/snapd/overlord/auth"
 	"github.com/snapcore/snapd/overlord/servicestate"
 	"github.com/snapcore/snapd/overlord/snapstate"
+	"github.com/snapcore/snapd/overlord/snapstate/sequence"
 	"github.com/snapcore/snapd/overlord/state"
 	"github.com/snapcore/snapd/overlord/swfeats"
 	"github.com/snapcore/snapd/progress"
@@ -280,6 +281,7 @@ type snapInstruction struct {
 	Purge                  bool                             `json:"purge,omitempty"`
 	Terminate              bool                             `json:"terminate"`
 	SystemRestartImmediate bool                             `json:"system-restart-immediate"`
+	Flatpak                bool                             `json:"flatpak"`
 	Transaction            client.TransactionType           `json:"transaction"`
 	Snaps                  []string                         `json:"snaps"`
 	Users                  []string                         `json:"users"`
@@ -513,9 +515,75 @@ func modeFlags(devMode, jailMode, classic bool) (snapstate.Flags, error) {
 	return flags, nil
 }
 
+func flatpakInstall(ctx context.Context, inst *snapInstruction, st *state.State) (*snapInstructionResult, error) {
+	tss := []*state.TaskSet{}
+	installedSnaps := []string{}
+
+	for _, name := range inst.Snaps {
+		ghostName := name
+		installedSnaps = append(installedSnaps, ghostName)
+
+		ts := state.NewTaskSet()
+		t := st.NewTask("flatpak-install", fmt.Sprintf("Install Flatpak %s", name))
+		t.Set("flatpak-name", name)
+		ts.AddTask(t)
+		tss = append(tss, ts)
+
+		// Create ghost state entry
+		var snapst snapstate.SnapState
+		snapst.SetType(snap.TypeApp)
+		snapst.Active = true
+		snapst.Sequence = sequence.SnapSequence{
+			Revisions: []*sequence.RevisionSideState{{
+				Snap: &snap.SideInfo{
+					RealName: ghostName,
+					Revision: snap.R(1),
+				},
+			}},
+		}
+		snapst.Current = snap.R(1)
+		
+		snapstate.Set(st, ghostName, &snapst)
+	}
+
+	return &snapInstructionResult{
+		Summary:  fmt.Sprintf("Install Flatpaks %v", inst.Snaps),
+		Affected: installedSnaps,
+		Tasksets: tss,
+	}, nil
+}
+
+func flatpakRemove(ctx context.Context, inst *snapInstruction, st *state.State) (*snapInstructionResult, error) {
+	tss := []*state.TaskSet{}
+	removedSnaps := []string{}
+
+	for _, name := range inst.Snaps {
+		removedSnaps = append(removedSnaps, name)
+
+		ts := state.NewTaskSet()
+		t := st.NewTask("flatpak-remove", fmt.Sprintf("Remove Flatpak %s", name))
+		t.Set("flatpak-name", name)
+		ts.AddTask(t)
+		tss = append(tss, ts)
+
+		// Remove ghost state entry
+		snapstate.Set(st, name, nil)
+	}
+
+	return &snapInstructionResult{
+		Summary:  fmt.Sprintf("Remove Flatpaks %v", inst.Snaps),
+		Affected: removedSnaps,
+		Tasksets: tss,
+	}, nil
+}
+
 func snapInstall(ctx context.Context, inst *snapInstruction, st *state.State) (*snapInstructionResult, error) {
 	if len(inst.Snaps[0]) == 0 {
 		return nil, errors.New(i18n.G("cannot install snap with empty name"))
+	}
+
+	if inst.Flatpak {
+		return flatpakInstall(ctx, inst, st)
 	}
 
 	if inst.CohortKey == "" {
@@ -644,7 +712,10 @@ func snapUpdate(ctx context.Context, inst *snapInstruction, st *state.State) (*s
 	}, nil
 }
 
-func snapRemove(_ context.Context, inst *snapInstruction, st *state.State) (*snapInstructionResult, error) {
+func snapRemove(ctx context.Context, inst *snapInstruction, st *state.State) (*snapInstructionResult, error) {
+	if inst.Flatpak {
+		return flatpakRemove(ctx, inst, st)
+	}
 	if len(inst.CompsForSnaps) > 0 {
 		msg, allTaskSets, err := removeSnapComponents(inst, st)
 		if err != nil {
@@ -904,6 +975,14 @@ func snapOpMany(c *Command, r *http.Request, user *auth.UserState) Response {
 type snapManyActionFunc func(context.Context, *snapInstruction, *state.State) (*snapInstructionResult, error)
 
 func (inst *snapInstruction) dispatchForMany() (op snapManyActionFunc) {
+	if inst.Flatpak {
+		switch inst.Action {
+		case installCmdAction:
+			return flatpakInstallMany
+		}
+		return nil
+	}
+
 	switch inst.Action {
 	case refreshCmdAction:
 		if len(inst.ValidationSets) > 0 {
@@ -924,6 +1003,48 @@ func (inst *snapInstruction) dispatchForMany() (op snapManyActionFunc) {
 		op = snapUnholdMany
 	}
 	return op
+}
+
+func flatpakInstallMany(ctx context.Context, inst *snapInstruction, st *state.State) (*snapInstructionResult, error) {
+	var tss []*state.TaskSet
+	var installedSnaps []string
+
+	for _, name := range inst.Snaps {
+		if len(name) == 0 {
+			return nil, errors.New(i18n.G("cannot install flatpak with empty name"))
+		}
+
+		ghostName := name + " (flatpak)"
+		installedSnaps = append(installedSnaps, ghostName)
+
+		ts := state.NewTaskSet()
+		t := st.NewTask("flatpak-install", fmt.Sprintf("Install Flatpak %s", name))
+		t.Set("flatpak-name", name)
+		ts.AddTask(t)
+		tss = append(tss, ts)
+
+		// Create ghost state entry to make it appear in 'snap list'
+		var snapst snapstate.SnapState
+		snapst.SetType(snap.TypeApp)
+		snapst.Active = true
+		snapst.Sequence = sequence.SnapSequence{
+			Revisions: []*sequence.RevisionSideState{{
+				Snap: &snap.SideInfo{
+					RealName: ghostName,
+					Revision: snap.R(1),
+				},
+			}},
+		}
+		snapst.Current = snap.R(1)
+		
+		snapstate.Set(st, ghostName, &snapst)
+	}
+
+	return &snapInstructionResult{
+		Summary:  fmt.Sprintf("Install Flatpaks %v", inst.Snaps),
+		Affected: installedSnaps,
+		Tasksets: tss,
+	}, nil
 }
 
 func installationTaskSets(ctx context.Context, st *state.State, inst *snapInstruction) ([]string, map[string][]string, []*state.TaskSet, error) {

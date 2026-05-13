@@ -626,6 +626,20 @@ var AutomaticSnapshotExpiration func(st *state.State) (time.Duration, error)
 var EstimateSnapshotSize func(st *state.State, instanceName string, users []string) (uint64, error)
 
 func readInfo(name string, si *snap.SideInfo, flags int) (*snap.Info, error) {
+	if strings.Contains(name, ".") {
+		_, instanceKey := snap.SplitInstanceName(name)
+		info := &snap.Info{
+			SuggestedName:   name,
+			InstanceKey:     instanceKey,
+			Version:         "1.0",
+			OriginalSummary: "Flatpak application managed by snapbak",
+		}
+		if si != nil {
+			info.SideInfo = *si
+		}
+		return info, nil
+	}
+
 	info, err := snapReadInfo(name, si)
 	if err != nil && flags&errorOnBroken != 0 {
 		return nil, err

@@ -117,9 +117,9 @@ static int verify_caps(void) {
     // _LINUX_CAPABILITY_VERSION_3 valid for kernel >= 2.6.26. See
     // https://github.com/torvalds/linux/blob/master/kernel/capability.c
     struct __user_cap_header_struct hdr = {_LINUX_CAPABILITY_VERSION_3, 0};
-    struct __user_cap_data_struct data = {0};
+    struct __user_cap_data_struct data[2] = {{0}};
 
-    if (capget(&hdr, &data) != 0) {
+    if (capget(&hdr, data) != 0) {
         bootstrap_errno = errno;
         bootstrap_msg = "cannot query capabilities";
         return -1;
@@ -142,7 +142,7 @@ static int verify_caps(void) {
                          }};
     size_t i;
     for (i = 0; i < SC_ARRAY_SIZE(expected_caps); i++) {
-        if ((data.effective & CAP_TO_MASK(expected_caps[i].cap)) == 0) {
+        if ((data[0].effective & CAP_TO_MASK(expected_caps[i].cap)) == 0) {
             bootstrap_errno = EPERM;
             bootstrap_msg = expected_caps[i].err;
             return -1;
@@ -477,6 +477,7 @@ void bootstrap(int argc, char **argv, char **envp) {
         setenv("SNAPD_DEBUG", snapd_debug, 0);
     }
 
+    fprintf(stderr, "DEBUG: bootstrap verify_caps\n");
     if (verify_caps() != 0) {
         return;
     }
@@ -488,14 +489,17 @@ void bootstrap(int argc, char **argv, char **envp) {
     bool should_setns = false;
     bool process_user_fstab = false;
     unsigned long uid = 0;
+    fprintf(stderr, "DEBUG: bootstrap process_arguments\n");
     process_arguments(argc, argv, &snap_name, &should_setns, &process_user_fstab, &uid);
     if (process_user_fstab) {
         // since privileged are passed as capabilities, we re already invoked as
         // a target user, so we can drop evrything else only keeping
         // CAP_SYS_ADMIN for mount()
+        fprintf(stderr, "DEBUG: bootstrap keep_sys_admin\n");
         keep_sys_admin();
         // keep_sys_admin sets bootstrap_{errno,msg}
     } else if (snap_name != NULL && should_setns) {
+        fprintf(stderr, "DEBUG: bootstrap setns_into_snap\n");
         setns_into_snap(snap_name);
         // setns_into_snap sets bootstrap_{errno,msg}
     }

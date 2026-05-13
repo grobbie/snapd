@@ -41,6 +41,9 @@ import (
 
 // GenerateKey generates a private/public key pair of the given bits. It panics on error.
 func GenerateKey(bits int) (asserts.PrivateKey, *rsa.PrivateKey) {
+	if bits < 2048 {
+		bits = 2048
+	}
 	priv, err := rsa.GenerateKey(rand.Reader, bits)
 	if err != nil {
 		panic(fmt.Errorf("failed to create private key: %v", err))

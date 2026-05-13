@@ -40,7 +40,7 @@ import (
 // regexp, then check the dashes. This still leaves sc_snap_name_validate (in
 // cmd/snap-confine/snap.c) and snap_validate (cmd/snap-update-ns/bootstrap.c)
 // with their own handcrafted validators.
-const almostValidNameRegexString = "[a-z0-9-]*[a-z][a-z0-9-]*"
+const almostValidNameRegexString = "[a-z0-9.-]*[a-z][a-z0-9.-]*"
 
 var almostValidName = regexp.MustCompile(fmt.Sprintf("^%s$", almostValidNameRegexString))
 

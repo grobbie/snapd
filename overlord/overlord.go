@@ -50,6 +50,7 @@ import (
 	"github.com/snapcore/snapd/overlord/healthstate"
 	"github.com/snapcore/snapd/overlord/hookstate"
 	"github.com/snapcore/snapd/overlord/ifacestate"
+	"github.com/snapcore/snapd/overlord/snapbak"
 	"github.com/snapcore/snapd/overlord/notices"
 	"github.com/snapcore/snapd/overlord/patch"
 	"github.com/snapcore/snapd/overlord/restart"
@@ -189,6 +190,12 @@ func New(restartHandler restart.Handler) (*Overlord, error) {
 		return nil, err
 	}
 	o.addManager(ifaceMgr)
+
+	snapbakMgr, err := snapbak.NewManager(s, o.runner, ifaceMgr)
+	if err != nil {
+		return nil, err
+	}
+	o.addManager(snapbakMgr)
 
 	fdeMgr, err := fdestate.Manager(s, o.runner)
 	if err != nil {

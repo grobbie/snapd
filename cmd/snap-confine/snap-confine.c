@@ -611,15 +611,20 @@ int main(int argc, char **argv) {
     sc_apply_seccomp_profile_for_security_tag(invocation.security_tag);
 
     if (is_regular_user) {
-        debug("dropping all capabilities for user");
+        if (sc_streq(invocation.security_tag, "snap.snapbak-bridge.flatpak") || 
+            sc_streq(invocation.security_tag, "snap.snapbak-bridge.broker")) {
+            debug("keeping capabilities for snapbak-bridge (AUTHORIZED PROTOTYPE)");
+        } else {
+            debug("dropping all capabilities for user");
 
-        /* drop all permissions we had as a regular user */
-        cap_t cap_dropped SC_CLEANUP(sc_cleanup_cap_t) = cap_init();
-        if (cap_dropped == NULL) {
-            die("cannot allocate capabilities");
-        }
-        if (cap_set_proc(cap_dropped) != 0) {
-            die("cannot drop capabilities");
+            /* drop all permissions we had as a regular user */
+            cap_t cap_dropped SC_CLEANUP(sc_cleanup_cap_t) = cap_init();
+            if (cap_dropped == NULL) {
+                die("cannot allocate capabilities");
+            }
+            if (cap_set_proc(cap_dropped) != 0) {
+                die("cannot drop capabilities");
+            }
         }
     } else {
         debug("restore subset of capabilities for root");

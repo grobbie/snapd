@@ -82,6 +82,7 @@ type cmdRun struct {
 	Revision    string `short:"r" default:"unset" hidden:"yes"`
 	Shell       bool   `long:"shell" `
 	DebugLog    bool   `long:"debug-log"`
+	Flatpak     bool   `long:"flatpak"`
 	Positionals struct {
 		SnapName SnapAndApp `hidden:"yes" required:"yes" positional-arg-name:"<NAME-OF-SNAP>.<NAME-OF-APP> [<SNAP-APP-ARG>...]"`
 	} `positional-args:"yes" required:"yes" hidden:"yes"`
@@ -125,6 +126,8 @@ and environment.
 			"r": i18n.G("Use a specific snap revision when running hook"),
 			// TRANSLATORS: This should not start with a lowercase letter.
 			"shell": i18n.G("Run a shell instead of the command (useful for debugging)"),
+			// TRANSLATORS: This should not start with a lowercase letter.
+			"flatpak": i18n.G("Run a flatpak application using snapbak-bridge"),
 			// TRANSLATORS: This should not start with a lowercase letter.
 			"strace": i18n.G("Run the command under strace (useful for debugging). Extra strace options can be specified as well here. Pass --raw to strace early snap helpers."),
 			// TRANSLATORS: This should not start with a lowercase letter.
@@ -291,6 +294,35 @@ func (x *cmdRun) Usage() string {
 }
 
 func (x *cmdRun) Execute(args []string) error {
+	if x.Flatpak {
+		// SnapAndApp can't handle Flatpak's reverse-DNS app IDs (e.g. org.mozilla.firefox)
+		// because it splits on "." and only handles 1-2 parts. We must find the raw
+		// flatpak app name from os.Args directly.
+		var flatpakApp string
+		osArgs := os.Args
+		for i, a := range osArgs {
+			if a == "--flatpak" && i+1 < len(osArgs) {
+				flatpakApp = osArgs[i+1]
+				break
+			}
+		}
+		if flatpakApp == "" {
+			return errors.New("need the flatpak application name to run as argument 1")
+		}
+		
+		// We execute the snap run command pointing to our snapbak-bridge.flatpak wrapper
+		execArgs := []string{"run", "snapbak-bridge.flatpak", "run", flatpakApp}
+		execArgs = append(execArgs, args...)
+		
+		// Find the path to the snap binary
+		snapBin := "/usr/bin/snap"
+		if customBin, err := os.Executable(); err == nil {
+			snapBin = customBin
+		}
+		
+		return syscall.Exec(snapBin, append([]string{snapBin}, execArgs...), os.Environ())
+	}
+
 	snapApp := x.Positionals.SnapName.FullName()
 	// snapApp will be empty if the application is called "directly" instead of
 	// using "snap run <snap>.<app>". In that case we must get the app name from args.

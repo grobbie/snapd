@@ -140,6 +140,7 @@ type cmdRemove struct {
 	Revision   string `long:"revision"`
 	Purge      bool   `long:"purge"`
 	Terminate  bool   `long:"terminate"`
+	Flatpak    bool   `long:"flatpak"`
 	Positional struct {
 		Snaps []installedSnapName `positional-arg-name:"<snap>" required:"1"`
 	} `positional-args:"yes" required:"yes"`
@@ -322,7 +323,12 @@ func (x *cmdRemove) removeMany(opts *client.SnapOptions) error {
 }
 
 func (x *cmdRemove) Execute([]string) error {
-	opts := &client.SnapOptions{Revision: x.Revision, Purge: x.Purge, Terminate: x.Terminate}
+	opts := &client.SnapOptions{
+		Revision:  x.Revision,
+		Purge:     x.Purge,
+		Terminate: x.Terminate,
+		Flatpak:   x.Flatpak,
+	}
 	if len(x.Positional.Snaps) == 1 {
 		return x.removeOne(opts)
 	}
@@ -731,6 +737,7 @@ type cmdInstall struct {
 	IgnoreRunning    bool                   `long:"ignore-running" hidden:"yes"`
 	Transaction      client.TransactionType `long:"transaction" default:"per-snap" choice:"all-snaps" choice:"per-snap"`
 	QuotaGroupName   string                 `long:"quota-group"`
+	Flatpak          bool                   `long:"flatpak"`
 	Positional       struct {
 		Snaps []remoteSnapName `positional-arg-name:"<snap>" required:"1"`
 	} `positional-args:"yes" required:"yes"`
@@ -938,6 +945,7 @@ func (x *cmdInstall) Execute([]string) error {
 		Transaction:      x.Transaction,
 		QuotaGroupName:   x.QuotaGroupName,
 		Prefer:           x.Prefer,
+		Flatpak:          x.Flatpak,
 	}
 	x.setModes(opts)
 
@@ -1623,6 +1631,8 @@ func init() {
 			"purge": i18n.G("Remove the snap without saving a snapshot of its data"),
 			// TRANSLATORS: This should not start with a lowercase letter.
 			"terminate": i18n.G("Terminate running processes associated with a snap before removal"),
+			// TRANSLATORS: This should not start with a lowercase letter.
+			"flatpak": i18n.G("Remove a Flatpak app managed by snapbak"),
 		}), nil)
 	addCommand("install", shortInstallHelp, longInstallHelp, func() flags.Commander { return &cmdInstall{} },
 		colorDescs.also(waitDescs).also(channelDescs).also(modeDescs).also(map[string]string{
@@ -1646,6 +1656,8 @@ func init() {
 			"transaction": i18n.G("Have one transaction per-snap or one for all the specified snaps"),
 			// TRANSLATORS: This should not start with a lowercase letter.
 			"quota-group": i18n.G("Add the snap to a quota group on install"),
+			// TRANSLATORS: This should not start with a lowercase letter.
+			"flatpak": i18n.G("Install the given app as a Flatpak via the snapd backend"),
 			// TRANSLATORS: This should not start with a lowercase letter.
 			"prefer": i18n.G("Enable all aliases of the given snap in preference to conflicting aliases of other snaps"),
 		}), nil)

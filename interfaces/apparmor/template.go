@@ -1152,6 +1152,17 @@ profile snap-update-ns.###SNAP_INSTANCE_NAME### (attach_disconnected) {
   # Allow snap-update-ns to open home directory
   owner @{HOME}/ r,
 
+  # Allow mounting to /run/user/UID for document portals and user runtime resources
+  mount options=(rbind, rw) /var/lib/snapd/hostfs/run/user/[0-9]*/doc/ -> /run/user/[0-9]*/doc/,
+  mount options=(rbind, rw) /var/lib/snapd/hostfs/run/user/[0-9]*/doc/ -> /var/lib/snapd/hostfs/run/user/[0-9]*/doc/,
+  mount options=(rw, private) -> /run/user/[0-9]*/doc/,
+  umount /run/user/[0-9]*/doc/,
+
+  # Allow creating the mimic for /run/user/UID/doc
+  /run/user/[0-9]*/ rw,
+  /run/user/[0-9]*/doc/ rw,
+  /var/lib/snapd/hostfs/run/user/[0-9]*/doc/ rw,
+
 ###SNIPPETS###
 }
 `
